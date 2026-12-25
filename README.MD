@@ -250,6 +250,7 @@ What we keep in config files:
 | `storage.defaultM` / `defaultL` | LevelDB `maxOpenFiles` 500 / 1000, the production values recommended by java-tron ([TIP-343](https://github.com/tronprotocol/tips/blob/master/tip-343.md)) |
 | `node.p2p.version` | Distinguishes Mainnet (`11111`) vs Nile (`201910292`) |
 | Ports, JSON-RPC, Prometheus | Set at runtime via env vars |
+| `node.maxHttpConnectNumber` | 500 instead of 50: idle keep-alive connections count, and at the limit new HTTP clients hang while the node keeps syncing |
 | `rate.limiter.apiNonBlocking` | Reject immediately on overload instead of queueing threads (4.8.2+) |
 | `seed.node` / `genesis.block` | Network identity — no sensible default |
 | `block` / `committee` (Nile) | Testnet-specific consensus parameters |
