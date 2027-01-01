@@ -193,6 +193,12 @@ EVENT_CONTRACT_TOPIC=
 |---|---|---|
 | `CONSTANT_CALL_TIMEOUT_MS` | _(empty)_ | `vm.constantCallTimeoutMs` (4.8.2+): max TVM time for constant calls. Empty = java-tron default |
 | `HEALTH_MAX_LAG_SEC` | `300` | Container is unhealthy when the head block is older than this. `0` = only check that the API answers |
+| `HEALTH_STALL_SEC` | `10` | Container is unhealthy when the head block has not moved for this long. Not applied while the container starts. `0` = off |
+| `WATCHDOG_MAX_RESTARTS` | `2` | Restarts of java in a row before the node is considered dead: java stays stopped, the container stays unhealthy until restarted by hand. `0` = watchdog off |
+| `WATCHDOG_RESTART_STALL_SEC` | `120` | Restart java when the head block has not moved for this long |
+| `WATCHDOG_START_SEC` | `1800` | After a restart the head block must start moving within this time |
+| `WATCHDOG_RESET_SEC` | `3600` | Running this long after a restart resets the restart counter |
+| `WATCHDOG_REFERENCE_URLS` | _(empty)_ | HTTP APIs of other nodes of the same network. When set, java is restarted for a stall only if one of them has a higher block |
 | `LOG_MAX_SIZE` / `LOG_MAX_FILE` | `50m` / `5` | Rotation of the containers' stdout logs |
 | `EXTRA_ARGS` | _(empty)_ | Extra `FullNode.jar` command-line arguments |
 
@@ -291,6 +297,22 @@ Kafka data lives at `KAFKA_DATA_PATH` (default `./data/kafka`).
 
 The `data/` directory is gitignored — do not commit blockchain or Kafka data to the repo.
 
+## Stall watchdog
+
+Docker marks the container unhealthy when the head block has not moved for `HEALTH_STALL_SEC`, but
+Docker itself never restarts an unhealthy container. `node-supervisor.sh` does that inside the container:
+
+- The first start is exempt: nothing is restarted for a stall until the head block has moved once.
+- When the head block stands still for `WATCHDOG_RESTART_STALL_SEC`, or `java` exits, `java` is stopped with
+  SIGTERM and started again, at most `WATCHDOG_MAX_RESTARTS` times in a row.
+- After that the node is dead: `java` stays stopped, the container keeps running and stays unhealthy, and the
+  log says `DEAD`. Look into the cause, then run `docker compose restart tron`.
+
+On mainnet blocks come every 3 s and a maintenance period skips two slots (9 s), so 10 s is reached only
+when at least three slots in a row are missed. Set `WATCHDOG_REFERENCE_URLS` when you run more than one node:
+without it a halt of the whole network restarts every node. Follow the watchdog with
+`docker logs tron-node 2>&1 | grep node-supervisor`, and run its tests with `scripts/test-node-supervisor.sh`.
+
 ## Stopping safely
 
 ```bash
@@ -298,7 +320,7 @@ docker compose stop        # node first, then Kafka
 docker compose stop tron   # node only
 ```
 
-`java` runs as PID 1 in the container, so Docker's SIGTERM reaches the node directly — the same
+`node-supervisor.sh` runs as PID 1 and passes Docker's SIGTERM on to `java` — the same
 `kill -15` that java-tron's own `start.sh --stop` sends. The node then stops its API and P2P
 services, closes the event plugin and closes every database. Docker waits up to 5 minutes for
 this (`stop_grace_period`; upstream's script waits 60 s) before it falls back to SIGKILL. Kafka
@@ -307,7 +329,7 @@ gets 2 minutes. `docker compose up -d`, `restart` and `down` use the same grace 
 Check that a stop was clean:
 
 ```bash
-docker inspect -f '{{.State.ExitCode}}' tron-node   # 143 = exited on SIGTERM; 137 = killed
+docker inspect -f '{{.State.ExitCode}}' tron-node   # 143 = exited on SIGTERM; 137 = killed; 1 = was already dead
 tail -n 1 "$TRON_DATA_PATH"/logs/tron.log           # ******** close end ********
 ```
 

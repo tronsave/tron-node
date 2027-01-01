@@ -174,4 +174,4 @@ if [ "$LITE_NODE" = "true" ]; then
   echo "Lite FullNode: mount a lite snapshot under /data before first start (https://developers.tron.network/docs/litefullnode)."
 fi
 
-exec java "${JVM_OPTS[@]}" -jar /usr/local/tron/FullNode.jar "${ARGS[@]}"
+exec node-supervisor.sh java "${JVM_OPTS[@]}" -jar /usr/local/tron/FullNode.jar "${ARGS[@]}"

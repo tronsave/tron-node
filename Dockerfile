@@ -97,9 +97,9 @@ ENV JAVA_HOME=/usr/local/jre \
 COPY --from=build /out/ /usr/local/tron/
 COPY ./configs/nile.conf ./configs/mainnet.conf /etc/tron/
 COPY ./docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
-COPY ./scripts/healthcheck.sh /usr/local/bin/healthcheck.sh
+COPY ./scripts/healthcheck.sh ./scripts/node-supervisor.sh /usr/local/bin/
 # java-tron unpacks the plugin zip next to it at startup, so that directory must be writable.
-RUN chmod +x /usr/local/bin/docker-entrypoint.sh /usr/local/bin/healthcheck.sh && \
+RUN chmod +x /usr/local/bin/docker-entrypoint.sh /usr/local/bin/healthcheck.sh /usr/local/bin/node-supervisor.sh && \
     chown -R tron:tron /usr/local/tron/plugins
 
 ARG JAVA_TRON_VERSION=GreatVoyage-Nile-v4.8.2.4-PQ1-build1
