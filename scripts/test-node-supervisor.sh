@@ -88,7 +88,7 @@ def one_restart_recovers(n):
     assert n.until(lambda: n.starts() == 2, 20)
     assert n.until(lambda: n.health()[0], 8); time.sleep(8); assert n.health()[0] and n.starts() == 2 and n.terms() == 1
 def dead_after_two(n):
-    assert n.until(lambda: "DEAD" in n.log(), 50), n.log()
+    assert n.until(lambda: "DEAD" in n.log(), 65), n.log()
     time.sleep(8); assert n.starts() == 3 and n.p.poll() is None and "dead" in n.health()[1], n.health()
     with socket.socket() as probe: assert probe.connect_ex(("127.0.0.1", n.port)) != 0
     assert n.stop() == 1
@@ -113,7 +113,7 @@ def stop_waits_for_java(n):
 def slow_api(n):
     time.sleep(25); assert n.starts() == 1 and n.terms() == 0, n.log()
 def silent_api(n):
-    assert n.until(lambda: n.starts() == 2, 40) and "has not answered" in n.log(), n.log()
+    assert n.until(lambda: n.starts() == 2, 40) and "no valid answer" in n.log(), n.log()
 def held_counter(n):
     assert n.until(lambda: n.starts() == 2, 20)
     assert n.until(lambda: n.log().count("not restarting") >= 1, 25), n.log()
@@ -135,6 +135,7 @@ cases = [
   ("reference ahead allows the restart", one_restart_recovers, "stall,ok", {"WATCHDOG_REFERENCE_URLS": "http://127.0.0.1:1, http://127.0.0.1:7002"}),
   ("watchdog off: java exit ends the container", off, "crash", {"WATCHDOG_MAX_RESTARTS": "0"}),
   ("watchdog off: stall is only reported", off_stall, "stall", {"WATCHDOG_MAX_RESTARTS": "0"}),
+  ("counter does not reset when the head stops just before the mark", dead_after_two, "stall", {"WATCHDOG_RESET_SEC": "5", "WATCHDOG_RESTART_STALL_SEC": "12"}),
   ("container stop waits for a slow java shutdown", stop_waits_for_java, "stall-slowstop", {}),
   ("slow API with a moving head is not a stall", slow_api, "slowapi", {}),
   ("API without an answer is restarted after its own limit", silent_api, "silent,ok", {}),

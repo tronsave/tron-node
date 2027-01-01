@@ -196,7 +196,7 @@ EVENT_CONTRACT_TOPIC=
 | `HEALTH_STALL_SEC` | `10` | Container is unhealthy when the head block has not moved for this long. Not applied while the container starts. `0` = off |
 | `WATCHDOG_MAX_RESTARTS` | `2` | Restarts of java in a row before the node is considered dead: java stays stopped, the container stays unhealthy until restarted by hand. `0` = watchdog off |
 | `WATCHDOG_RESTART_STALL_SEC` | `120` | Restart java when the head block has not moved for this long |
-| `WATCHDOG_SILENT_SEC` | `600` | Restart `java` when the HTTP API has given no answer at all for this long. A slow API alone is not a stall |
+| `WATCHDOG_SILENT_SEC` | `600` | Restart `java` when the HTTP API has given no valid answer for this long. A slow API alone is not a stall |
 | `HEALTH_START_PERIOD` | `30m` | Docker shows `starting` instead of `unhealthy` for at most this long after the container starts |
 | `WATCHDOG_START_SEC` | `1800` | After a restart the head block must start moving within this time |
 | `WATCHDOG_RESET_SEC` | `3600` | Running this long after a restart resets the restart counter |

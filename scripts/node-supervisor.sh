@@ -162,12 +162,12 @@ while :; do
     stall=$((time - advanced_at))
     silent=$((time - answered_at))
     [ $((stall * 2)) -ge "$restart_stall" ] && running_since=""
-    if [ "$restarts" -gt 0 ] && [ -n "$running_since" ] && [ $((time - running_since)) -ge "$reset_after" ]; then
+    if [ "$restarts" -gt 0 ] && [ -n "$running_since" ] && [ $((advanced_at - running_since)) -ge "$reset_after" ]; then
       say "stable for ${reset_after}s, restart counter reset"
       restarts=0
     fi
     if [ "$max_restarts" -gt 0 ] && [ "$silent" -ge "$silent_limit" ]; then
-      fail_attempt "HTTP API has not answered for ${silent}s" "$@"
+      fail_attempt "HTTP API has given no valid answer for ${silent}s" "$@"
     elif [ "$max_restarts" -gt 0 ] && [ "$silent" -eq 0 ] && [ "$stall" -ge "$restart_stall" ]; then
       fail_attempt "head block ${head_number} has not moved for ${stall}s" "$@"
     fi
