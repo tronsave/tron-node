@@ -5,6 +5,7 @@ poll="${WATCHDOG_POLL_SEC:-1}"
 max_restarts="${WATCHDOG_MAX_RESTARTS:-2}"
 restart_stall="${WATCHDOG_RESTART_STALL_SEC:-120}"
 start_limit="${WATCHDOG_START_SEC:-1800}"
+silent_limit="${WATCHDOG_SILENT_SEC:-600}"
 reset_after="${WATCHDOG_RESET_SEC:-3600}"
 stop_limit="${WATCHDOG_STOP_SEC:-280}"
 references="${WATCHDOG_REFERENCE_URLS:-}"
@@ -27,7 +28,7 @@ save_state() {
 }
 
 read_head() {
-  curl -sf -m 3 -X POST "${1%/}/wallet/getnowblock" \
+  curl -sf -m "$2" -X POST "${1%/}/wallet/getnowblock" \
     | grep -o '"number":[0-9]*' | head -1 | cut -d: -f2
 }
 
@@ -53,6 +54,7 @@ reap() {
 start_child() {
   head_number=""
   started_at=$(now)
+  answered_at=$started_at
   running_since=""
   held=false
   "$@" &
@@ -63,8 +65,8 @@ start_child() {
 stop_child() {
   local deadline=$(( $(now) + stop_limit ))
   kill -TERM "$child" 2> /dev/null
-  while alive && [ "$(now)" -lt "$deadline" ]; do pause 1; done
-  if alive; then
+  while alive && [ "$stopping" = false ] && [ "$(now)" -lt "$deadline" ]; do pause 1; done
+  if [ "$stopping" = false ] && alive; then
     say "java did not stop within ${stop_limit}s, killing it"
     kill -KILL "$child" 2> /dev/null
   fi
@@ -76,7 +78,7 @@ network_moves() {
   local url number list
   IFS=',' read -ra list <<< "$references"
   for url in "${list[@]}"; do
-    number=$(read_head "${url// /}")
+    number=$(read_head "${url// /}" 3)
     [ -n "$number" ] && [ "$number" -gt "${head_number:-0}" ] && return 0
   done
   return 1
@@ -117,7 +119,7 @@ fail_attempt() {
   next_attempt "$reason" "$@"
 }
 
-for name in poll max_restarts restart_stall start_limit reset_after stop_limit; do
+for name in poll max_restarts restart_stall start_limit silent_limit reset_after stop_limit; do
   [[ "${!name}" =~ ^[0-9]+$ ]] || { echo "ERROR: watchdog setting ${name} must be a non-negative integer (got '${!name}')" >&2; exit 1; }
 done
 [ "$poll" -gt 0 ] || poll=1
@@ -141,8 +143,9 @@ while :; do
     exit $?
   fi
 
-  number=$(read_head "$own_url")
+  number=$(read_head "$own_url" 10)
   time=$(now)
+  [ -n "$number" ] && answered_at=$time
   if [ -n "$number" ] && [ "$number" != "$head_number" ]; then
     if [ -n "$head_number" ]; then
       [ "$phase" = running ] || say "head block is moving (block ${number})"
@@ -157,11 +160,15 @@ while :; do
 
   if [ "$phase" = running ]; then
     stall=$((time - advanced_at))
-    if [ "$restarts" -gt 0 ] && [ $((time - running_since)) -ge "$reset_after" ]; then
+    silent=$((time - answered_at))
+    [ $((stall * 2)) -ge "$restart_stall" ] && running_since=""
+    if [ "$restarts" -gt 0 ] && [ -n "$running_since" ] && [ $((time - running_since)) -ge "$reset_after" ]; then
       say "stable for ${reset_after}s, restart counter reset"
       restarts=0
     fi
-    if [ "$max_restarts" -gt 0 ] && [ "$stall" -ge "$restart_stall" ]; then
+    if [ "$max_restarts" -gt 0 ] && [ "$silent" -ge "$silent_limit" ]; then
+      fail_attempt "HTTP API has not answered for ${silent}s" "$@"
+    elif [ "$max_restarts" -gt 0 ] && [ "$silent" -eq 0 ] && [ "$stall" -ge "$restart_stall" ]; then
       fail_attempt "head block ${head_number} has not moved for ${stall}s" "$@"
     fi
   elif [ "$phase" = restarting ] && [ $((time - started_at)) -ge "$start_limit" ]; then

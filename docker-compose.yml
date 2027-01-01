@@ -143,6 +143,7 @@ services:
       HEALTH_STALL_SEC: ${HEALTH_STALL_SEC:-10}
       WATCHDOG_MAX_RESTARTS: ${WATCHDOG_MAX_RESTARTS:-2}
       WATCHDOG_RESTART_STALL_SEC: ${WATCHDOG_RESTART_STALL_SEC:-120}
+      WATCHDOG_SILENT_SEC: ${WATCHDOG_SILENT_SEC:-600}
       WATCHDOG_START_SEC: ${WATCHDOG_START_SEC:-1800}
       WATCHDOG_RESET_SEC: ${WATCHDOG_RESET_SEC:-3600}
       WATCHDOG_REFERENCE_URLS: ${WATCHDOG_REFERENCE_URLS:-}
@@ -160,7 +161,7 @@ services:
       interval: 3s
       timeout: 10s
       retries: 2
-      start_period: 30m
+      start_period: ${HEALTH_START_PERIOD:-30m}
     networks:
       - tronsave
 

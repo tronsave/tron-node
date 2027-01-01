@@ -18,6 +18,7 @@ open(runs, "a").write("x")
 kind = plan[min(run, len(plan) - 1)]
 def stop(*_):
     open(runs + ".term", "a").write("t")
+    if "slowstop" in kind: time.sleep(5); open(runs + ".clean", "a").write("c")
     os._exit(143)
 if "deaf" in kind: signal.signal(signal.SIGTERM, signal.SIG_IGN)
 else: signal.signal(signal.SIGTERM, stop)
@@ -27,12 +28,15 @@ def number():
     t = time.time() - t0
     if kind.startswith("frozen"): return 1000
     if kind.startswith("stall"): t = min(t, 5)
+    if kind == "aheadonce": return 2000 if t < 17 else 900
     if kind == "slowstart": t = max(0, t - 9)
     if kind == "pause": t = t if t < 4 else max(4, t - 7)
     return 1000 + int(t)
 class H(http.server.BaseHTTPRequestHandler):
     def log_message(self, *_): pass
     def do_POST(self):
+        if kind == "slowapi" and time.time() - t0 > 4: time.sleep(4)
+        if kind == "silent" and time.time() - t0 > 4: time.sleep(60)
         b = json.dumps({"block_header": {"raw_data": {"number": number(), "timestamp": int(time.time() * 1000)}}}, separators=(",", ":")).encode()
         self.send_response(200); self.end_headers(); self.wfile.write(b)
 http.server.ThreadingHTTPServer(("127.0.0.1", port), H).serve_forever()
@@ -44,7 +48,7 @@ class Node:
     def __init__(self, port, plan, **env):
         self.runs, self.port = f"{d}/{port}", port
         self.env = dict(os.environ, HTTP_PORT=str(port), HEALTH_STATE_FILE=self.runs + ".state", HEALTH_STALL_SEC="3",
-            WATCHDOG_POLL_SEC="1", WATCHDOG_RESTART_STALL_SEC="6", WATCHDOG_START_SEC="6", WATCHDOG_RESET_SEC="3600", WATCHDOG_STOP_SEC="3")
+            WATCHDOG_POLL_SEC="1", WATCHDOG_RESTART_STALL_SEC="6", WATCHDOG_START_SEC="6", WATCHDOG_RESET_SEC="3600", WATCHDOG_STOP_SEC="3", WATCHDOG_SILENT_SEC="14")
         self.env.update(env)
         self.out = open(self.runs + ".log", "w")
         self.p = subprocess.Popen(["/scripts/node-supervisor.sh", "python3", d + "/fake.py", self.runs, str(port), plan],
@@ -101,7 +105,19 @@ def off_stall(n):
     time.sleep(16); assert n.starts() == 1 and not n.health()[0]
 def stop_during_restart(n):
     assert n.until(lambda: "stopping java" in n.log(), 20)
-    assert n.stop() == 0 and n.starts() == 1, n.log()
+    assert n.stop() == "hung" and n.starts() == 1 and "killing it" not in n.log(), n.log()
+
+def stop_waits_for_java(n):
+    assert n.until(lambda: n.terms() == 1, 20)
+    assert n.stop() == 0 and n.starts() == 1 and os.path.exists(n.runs + ".clean"), n.log()
+def slow_api(n):
+    time.sleep(25); assert n.starts() == 1 and n.terms() == 0, n.log()
+def silent_api(n):
+    assert n.until(lambda: n.starts() == 2, 40) and "has not answered" in n.log(), n.log()
+def held_counter(n):
+    assert n.until(lambda: n.starts() == 2, 20)
+    assert n.until(lambda: n.log().count("not restarting") >= 1, 25), n.log()
+    time.sleep(12); assert "counter reset" not in n.log() and n.starts() == 2, n.log()
 
 cases = [
   ("moving node stays healthy, stop reaches java", healthy_stays, "ok", {}),
@@ -119,9 +135,13 @@ cases = [
   ("reference ahead allows the restart", one_restart_recovers, "stall,ok", {"WATCHDOG_REFERENCE_URLS": "http://127.0.0.1:1, http://127.0.0.1:7002"}),
   ("watchdog off: java exit ends the container", off, "crash", {"WATCHDOG_MAX_RESTARTS": "0"}),
   ("watchdog off: stall is only reported", off_stall, "stall", {"WATCHDOG_MAX_RESTARTS": "0"}),
-  ("container stop during a restart does not start java", stop_during_restart, "stall-deaf", {}),
+  ("container stop waits for a slow java shutdown", stop_waits_for_java, "stall-slowstop", {}),
+  ("slow API with a moving head is not a stall", slow_api, "slowapi", {}),
+  ("API without an answer is restarted after its own limit", silent_api, "silent,ok", {}),
+  ("counter does not reset while the head stands still", held_counter, "stall", {"WATCHDOG_RESET_SEC": "8", "WATCHDOG_REFERENCE_URLS": "http://127.0.0.1:7003"}),
+  ("container stop during a restart leaves the kill to Docker", stop_during_restart, "stall-deaf", {}),
 ]
-refs = [subprocess.Popen(["python3", d + "/fake.py", f"{d}/ref{p}", str(p), k]) for p, k in ((7001, "frozen"), (7002, "ok"))]
+refs = [subprocess.Popen(["python3", d + "/fake.py", f"{d}/ref{p}", str(p), k]) for p, k in ((7001, "frozen"), (7002, "ok"), (7003, "aheadonce"))]
 time.sleep(1)
 def run(i):
     name, check, plan, env = cases[i]

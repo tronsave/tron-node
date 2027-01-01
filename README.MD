@@ -196,6 +196,8 @@ EVENT_CONTRACT_TOPIC=
 | `HEALTH_STALL_SEC` | `10` | Container is unhealthy when the head block has not moved for this long. Not applied while the container starts. `0` = off |
 | `WATCHDOG_MAX_RESTARTS` | `2` | Restarts of java in a row before the node is considered dead: java stays stopped, the container stays unhealthy until restarted by hand. `0` = watchdog off |
 | `WATCHDOG_RESTART_STALL_SEC` | `120` | Restart java when the head block has not moved for this long |
+| `WATCHDOG_SILENT_SEC` | `600` | Restart `java` when the HTTP API has given no answer at all for this long. A slow API alone is not a stall |
+| `HEALTH_START_PERIOD` | `30m` | Docker shows `starting` instead of `unhealthy` for at most this long after the container starts |
 | `WATCHDOG_START_SEC` | `1800` | After a restart the head block must start moving within this time |
 | `WATCHDOG_RESET_SEC` | `3600` | Running this long after a restart resets the restart counter |
 | `WATCHDOG_REFERENCE_URLS` | _(empty)_ | HTTP APIs of other nodes of the same network. When set, java is restarted for a stall only if one of them has a higher block |
@@ -307,6 +309,8 @@ Docker itself never restarts an unhealthy container. `node-supervisor.sh` does t
   SIGTERM and started again, at most `WATCHDOG_MAX_RESTARTS` times in a row.
 - After that the node is dead: `java` stays stopped, the container keeps running and stays unhealthy, and the
   log says `DEAD`. Look into the cause, then run `docker compose restart tron`.
+  A node that dies before its first healthy check shows `starting` until `HEALTH_START_PERIOD` is over; the log
+  says `DEAD` at once.
 
 On mainnet blocks come every 3 s and a maintenance period skips two slots (9 s), so 10 s is reached only
 when at least three slots in a row are missed. Set `WATCHDOG_REFERENCE_URLS` when you run more than one node:
