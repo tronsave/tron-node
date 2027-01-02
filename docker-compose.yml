@@ -91,8 +91,8 @@ services:
     container_name: ${TRON_CONTAINER_NAME:-tron-node}
     platform: linux/amd64
     restart: unless-stopped
-    # java runs as PID 1, so "docker stop" delivers SIGTERM (java-tron's documented kill -15)
-    # straight to the node; SIGKILL follows only if it has not exited after this long.
+    # node-supervisor.sh runs as PID 1 and passes the SIGTERM of "docker stop" on to java
+    # (java-tron's documented kill -15); SIGKILL follows only if it has not exited after this long.
     stop_grace_period: 5m
     mem_limit: ${MEM_LIMIT:-32g}
     # The entrypoint starts as root only to fix ownership of the data directory, then drops to
@@ -140,6 +140,13 @@ services:
       LITE_OPEN_HISTORY: ${LITE_OPEN_HISTORY:-false}
       CONSTANT_CALL_TIMEOUT_MS: ${CONSTANT_CALL_TIMEOUT_MS:-}
       HEALTH_MAX_LAG_SEC: ${HEALTH_MAX_LAG_SEC:-300}
+      HEALTH_STALL_SEC: ${HEALTH_STALL_SEC:-10}
+      WATCHDOG_MAX_RESTARTS: ${WATCHDOG_MAX_RESTARTS:-2}
+      WATCHDOG_RESTART_STALL_SEC: ${WATCHDOG_RESTART_STALL_SEC:-120}
+      WATCHDOG_SILENT_SEC: ${WATCHDOG_SILENT_SEC:-600}
+      WATCHDOG_START_SEC: ${WATCHDOG_START_SEC:-1800}
+      WATCHDOG_RESET_SEC: ${WATCHDOG_RESET_SEC:-3600}
+      WATCHDOG_REFERENCE_URLS: ${WATCHDOG_REFERENCE_URLS:-}
       EXTRA_ARGS: ${EXTRA_ARGS:-}
     volumes:
       - ${TRON_DATA_PATH:-./data/tron}:/data
@@ -147,12 +154,14 @@ services:
       kafka:
         condition: service_healthy
     healthcheck:
-      # Healthy = HTTP API answers and the head block is at most HEALTH_MAX_LAG_SEC old.
+      # Healthy = HTTP API answers, the head block moved within HEALTH_STALL_SEC and is at most
+      # HEALTH_MAX_LAG_SEC old. Docker only reports this; node-supervisor.sh does the restarts.
+      # Two failures in a row, so the 9 s gap of a maintenance period does not flap the status.
       test: ["CMD", "healthcheck.sh"]
-      interval: 30s
+      interval: 3s
       timeout: 10s
-      retries: 10
-      start_period: 5m
+      retries: 2
+      start_period: ${HEALTH_START_PERIOD:-30m}
     networks:
       - tronsave
 
